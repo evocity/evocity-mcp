@@ -5,3 +5,5 @@ node_modules/
 *.log
 tmp/
 evocity-mcp.zip
+.htaccess
+.well-known/
