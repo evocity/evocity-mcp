@@ -1,0 +1,5 @@
+---
+deployment:
+  tasks:
+    - /bin/mkdir -p /home/evocrill/evocity-mcp/tmp
+    - /bin/touch /home/evocrill/evocity-mcp/tmp/restart.txt
