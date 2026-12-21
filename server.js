@@ -44,16 +44,40 @@ function createServer(settings, db, get) {
   }
 
   const limit = z.number().int().min(1).max(50).default(10);
-  const tables = settings.DB_TABLES;
-  read('database_schema', 'List permitted tables and columns', {}, () => tables);
+
+  // ---- Database (SQL Server, read-only) ----
   const esc = name => '[' + name.replace(/]/g, ']]') + ']';
-  read('database_rows', 'Read selected columns from an approved table', {
-    table: z.enum(Object.keys(tables)), limit
+  const excluded = settings.DB_EXCLUDE;
+  const blocked = (schema, name) => excluded.includes(name.toLowerCase()) ||
+    excluded.includes((schema + '.' + name).toLowerCase());
+
+  // Tables and columns the database user can see, minus the excluded tables.
+  async function visible() {
+    const rows = await db.query(
+      'SELECT c.TABLE_SCHEMA AS s, c.TABLE_NAME AS t, c.COLUMN_NAME AS c ' +
+      'FROM INFORMATION_SCHEMA.COLUMNS c ' +
+      'JOIN INFORMATION_SCHEMA.TABLES x ON x.TABLE_SCHEMA = c.TABLE_SCHEMA ' +
+      'AND x.TABLE_NAME = c.TABLE_NAME AND x.TABLE_TYPE = \'BASE TABLE\' ' +
+      'ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION');
+    const map = {};
+    for (const { s, t, c } of rows) {
+      if (!blocked(s, t)) (map[s + '.' + t] ??= []).push(c);
+    }
+    return map;
+  }
+
+  read('database_schema', 'List readable tables and columns', {}, visible);
+  read('database_rows', 'Read the first rows of a readable table, written as schema.table', {
+    table: z.string().max(260).regex(/^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/), limit
   }, async ({ table, limit }) => {
-    const columns = tables[table].map(esc).join(', ');
-    return db.query('SELECT TOP (@limit) ' + columns + ' FROM dbo.' + esc(table), { limit });
+    const columns = (await visible())[table];
+    if (!columns) throw Error('Unknown table');
+    const [schema, name] = table.split('.');
+    return db.query('SELECT TOP (@limit) ' + columns.map(esc).join(', ') +
+      ' FROM ' + esc(schema) + '.' + esc(name), { limit });
   });
 
+  // ---- GitHub (read-only) ----
   const github = path => get('https://api.github.com/repos/' +
     settings.GITHUB_REPO + path, settings.GITHUB_TOKEN);
   read('github_commits', 'List recent commits on the default branch', { limit },
@@ -72,6 +96,7 @@ function createServer(settings, db, get) {
     return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(result.content, 'base64'));
   });
 
+  // ---- Laravel API (read-only) ----
   const routes = settings.LARAVEL_ROUTES;
   read('laravel_get', 'Read JSON from a configured Laravel API endpoint', {
     route: z.enum(Object.keys(routes))
