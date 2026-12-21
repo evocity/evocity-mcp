@@ -1,41 +1,33 @@
-const { z } = require('zod');
+const sql = require('mssql');
+const config = require('./config');
+const createApp = require('./server');
 
-const identifier = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
-const mapping = (value) => z.string().transform(raw => {
-    try { return JSON.parse(raw); } catch { return null; }
-  })
-  .pipe(z.record(identifier, value).refine(map => Object.keys(map).length > 0));
-const origin = z.string().refine(value => {
-  const url = URL.parse(value);
-  return url && url.origin === value && (url.protocol === 'https:' ||
-    (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)));
+require('dotenv').config({ path: require('node:path').join(__dirname, '.env'), quiet: true });
+const settings = config(process.env);
+
+const pool = new sql.ConnectionPool({
+  server: settings.DB_HOST,
+  port: settings.DB_PORT,
+  user: settings.DB_USER,
+  password: settings.DB_PASSWORD,
+  database: settings.DB_NAME,
+  options: { encrypt: true, trustServerCertificate: false },
+  pool: { max: 4, min: 0, idleTimeoutMillis: 30000 },
+  connectionTimeout: 15000,
+  requestTimeout: 10000
 });
-const secret = z.string().min(1);
+pool.on('error', () => console.error('Database pool error'));
 
-function config(env) {
-  const schema = z.object({
-    MCP_TOKEN: z.string().regex(/^[a-f0-9]{64}$/i),
-    MCP_ORIGIN: origin,
-    DB_HOST: secret,
-    DB_PORT: z.coerce.number().int().min(1).max(65535).default(1433),
-    DB_USER: secret,
-    DB_PASSWORD: secret,
-    DB_NAME: secret,
-    DB_TABLES: mapping(z.array(identifier).min(1)).optional(),
-    DB_EXCLUDE: z.string().default('').transform(raw =>
-      raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)),
-    GITHUB_REPO: z.string().regex(/^[\w-]+\/[\w-][\w.-]*$/),
-    GITHUB_TOKEN: secret,
-    LARAVEL_URL: origin,
-    LARAVEL_TOKEN: secret,
-    LARAVEL_ROUTES: mapping(z.string().regex(/^\/[\w-]+(?:\/[\w-]+)*$/))
-  });
-  const result = schema.safeParse(env);
-  if (!result.success) {
-    throw Error('Check environment settings for ' +
-      result.error.issues.map(issue => issue.path[0]).join(', '));
+// Connects on first use, so a database problem doesn't stop the server starting.
+let connecting;
+const db = {
+  async query(text, params = {}) {
+    connecting ??= pool.connect().catch(e => { connecting = null; throw e; });
+    await connecting;
+    const request = pool.request();
+    for (const [name, value] of Object.entries(params)) request.input(name, sql.Int, value);
+    return (await request.query(text)).recordset;
   }
-  return result.data;
-}
+};
 
-module.exports = config;
+createApp(settings, db).listen(process.env.PORT || 3000, '127.0.0.1');
