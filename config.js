@@ -21,7 +21,6 @@ function config(env) {
     DB_USER: secret,
     DB_PASSWORD: secret,
     DB_NAME: secret,
-    // DB_TABLES: mapping(z.array(identifier).min(1)),
     GITHUB_REPO: z.string().regex(/^[\w-]+\/[\w-][\w.-]*$/),
     GITHUB_TOKEN: secret,
     LARAVEL_URL: origin,
