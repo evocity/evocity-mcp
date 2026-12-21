@@ -1,12 +1,33 @@
-const mysql = require('mysql2/promise');
+const sql = require('mssql');
 const config = require('./config');
 const createApp = require('./server');
 
 require('dotenv').config({ path: require('node:path').join(__dirname, '.env'), quiet: true });
 const settings = config(process.env);
-const pool = mysql.createPool({
-  host: settings.DB_HOST, port: settings.DB_PORT, user: settings.DB_USER,
-  password: settings.DB_PASSWORD, database: settings.DB_NAME,
-  connectionLimit: 4, queueLimit: 16, supportBigNumbers: true, bigNumberStrings: true
+
+const pool = new sql.ConnectionPool({
+  server: settings.DB_HOST,
+  port: settings.DB_PORT,
+  user: settings.DB_USER,
+  password: settings.DB_PASSWORD,
+  database: settings.DB_NAME,
+  options: { encrypt: true, trustServerCertificate: false },
+  pool: { max: 4, min: 0, idleTimeoutMillis: 30000 },
+  connectionTimeout: 15000,
+  requestTimeout: 10000
 });
-createApp(settings, pool).listen(process.env.PORT || 3000, '127.0.0.1');
+pool.on('error', () => console.error('Database pool error'));
+
+// Connects on first use, so a database problem doesn't stop the server starting.
+let connecting;
+const db = {
+  async query(text, params = {}) {
+    connecting ??= pool.connect().catch(e => { connecting = null; throw e; });
+    await connecting;
+    const request = pool.request();
+    for (const [name, value] of Object.entries(params)) request.input(name, sql.Int, value);
+    return (await request.query(text)).recordset;
+  }
+};
+
+createApp(settings, db).listen(process.env.PORT || 3000, '127.0.0.1');

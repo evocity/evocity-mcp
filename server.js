@@ -1,5 +1,4 @@
 const express = require('express');
-const mysql = require('mysql2/promise');
 const { timingSafeEqual } = require('node:crypto');
 const { z } = require('zod');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
@@ -47,13 +46,12 @@ function createServer(settings, db, get) {
   const limit = z.number().int().min(1).max(50).default(10);
   const tables = settings.DB_TABLES;
   read('database_schema', 'List permitted tables and columns', {}, () => tables);
+  const esc = name => '[' + name.replace(/]/g, ']]') + ']';
   read('database_rows', 'Read selected columns from an approved table', {
     table: z.enum(Object.keys(tables)), limit
   }, async ({ table, limit }) => {
-    const columns = tables[table].map(col => mysql.escapeId(col)).join(', ');
-    const sql = 'SELECT ' + columns + ' FROM ' + mysql.escapeId(table) + ' LIMIT ?';
-    const [rows] = await db.query({ sql, timeout: 10000 }, [limit]);
-    return rows;
+    const columns = tables[table].map(esc).join(', ');
+    return db.query('SELECT TOP (@limit) ' + columns + ' FROM dbo.' + esc(table), { limit });
   });
 
   const github = path => get('https://api.github.com/repos/' +
