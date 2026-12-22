@@ -47,7 +47,7 @@ function createServer(settings, db, get) {
 
   // ---- Database (SQL Server, read-only) ----
   const esc = name => '[' + name.replace(/]/g, ']]') + ']';
-  const excluded = settings.DB_EXCLUDE;
+  const excluded = settings.DB_EXCLUDE ?? [];
   const blocked = (schema, name) => excluded.includes(name.toLowerCase()) ||
     excluded.includes((schema + '.' + name).toLowerCase());
 

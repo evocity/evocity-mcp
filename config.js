@@ -17,10 +17,12 @@ function config(env) {
     MCP_TOKEN: z.string().regex(/^[a-f0-9]{64}$/i),
     MCP_ORIGIN: origin,
     DB_HOST: secret,
-    DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
+    DB_PORT: z.coerce.number().int().min(1).max(65535).default(1433),
     DB_USER: secret,
     DB_PASSWORD: secret,
     DB_NAME: secret,
+    DB_EXCLUDE: z.string().default('').transform(raw =>
+      raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)),
     GITHUB_REPO: z.string().regex(/^[\w-]+\/[\w-][\w.-]*$/),
     GITHUB_TOKEN: secret,
     LARAVEL_URL: origin,
