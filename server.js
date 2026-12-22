@@ -35,8 +35,8 @@ function createServer(settings, db, get) {
         const text = JSON.stringify(await run(args));
         if (Buffer.byteLength(text) > maxBytes) throw Error('Result too large');
         return { content: [{ type: 'text', text }] };
-      } catch {
-        console.error('Read failed for ' + name);
+      } catch (e) {
+        console.error('Read failed for ' + name + ': ' + e.message);
         return { isError: true, content: [{ type: 'text',
           text: 'Read failed. Check access, service availability and result size.' }] };
       }
