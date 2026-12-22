@@ -30,4 +30,4 @@ const db = {
   }
 };
 
-createApp(settings, db).listen(process.env.PORT || 3000, '127.0.0.1');
+createApp(settings, db).listen(process.env.PORT || 8080, '0.0.0.0');
