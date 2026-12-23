@@ -25,7 +25,10 @@ const db = {
     connecting ??= pool.connect().catch(e => { connecting = null; throw e; });
     await connecting;
     const request = pool.request();
-    for (const [name, value] of Object.entries(params)) request.input(name, sql.Int, value);
+    for (const [name, value] of Object.entries(params)) {
+      if (typeof value === 'number') request.input(name, sql.Int, value);
+      else request.input(name, sql.NVarChar(4000), String(value));
+    }
     return (await request.query(text)).recordset;
   }
 };
